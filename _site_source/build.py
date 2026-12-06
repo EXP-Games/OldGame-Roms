@@ -152,7 +152,7 @@ def compact_json(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
-def collection_jsonld(title, description, canonical, entries):
+def collection_jsonld(title, description, canonical, entries, section):
     site_id = SITE + "#website"
     data = {
         "@context": "https://schema.org",
@@ -171,6 +171,17 @@ def collection_jsonld(title, description, canonical, entries):
              }},
         ],
     }
+    if canonical != SITE:
+        breadcrumb_id = canonical + "#breadcrumb"
+        data["@graph"][1]["breadcrumb"] = {"@id": breadcrumb_id}
+        data["@graph"].append({
+            "@type": "BreadcrumbList",
+            "@id": breadcrumb_id,
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": SITE_NAME, "item": SITE},
+                {"@type": "ListItem", "position": 2, "name": section, "item": canonical},
+            ],
+        })
     return compact_json(data).replace("<", "\\u003c")
 
 
@@ -183,13 +194,27 @@ def render_page(template, pages, index):
     platforms = " / ".join(dict.fromkeys(entry["platform"] for entry in entries if entry["platform"]))
     hero_meta = " · ".join(label for label in (platforms, f"{len(entries)} 项资源") if label)
     if home:
-        title = f"FC 红白机与 GBA 经典游戏 ROM 目录 | {SITE_NAME}"
-        description = "按系列查找红白机、GBA 等平台的经典游戏 ROM，收录热血、洛克人、魂斗罗、超级马里奥等系列。"
+        title = f"FC 红白机、GBA、NDS 经典游戏 ROM 目录 | {SITE_NAME}"
+        description = (
+            "按系列查找 FC 红白机、GBA、NDS 等平台的经典游戏 ROM，"
+            "查看热血、洛克人、魂斗罗、超级马里奥和口袋妖怪等系列的版本、格式与下载入口。"
+        )
         hero_description = "查看口袋妖怪各世代的游戏、图鉴与非官方改版。"
     else:
-        title = f"{page.title} ROM 版本与下载 | {SITE_NAME}"
-        examples = "、".join(entry["title"] for entry in entries[:3])
-        description = f"浏览{page.title}的 {len(entries)} 项资源，包括{examples}。查看平台、版本、文件格式与下载入口。"
+        category = "其他经典游戏" if page.title == "其他" else page.title
+        title = f"{category} ROM 版本与下载 | {SITE_NAME}"
+        platform_examples = {}
+        for entry in entries:
+            for platform in filter(None, entry["platform"].split(" & ")):
+                platform_examples.setdefault(platform, entry["title"])
+        example_titles = dict.fromkeys([*platform_examples.values(), *(entry["title"] for entry in entries)])
+        examples = "、".join(list(example_titles)[:3])
+        platform_names = "、".join("FC 红白机" if name == "NES" else name for name in platform_examples)
+        platform_summary = f"支持平台包括{platform_names}。" if platform_names else ""
+        description = (
+            f"{category}目录收录 {len(entries)} 项资源，包括{examples}。"
+            f"{platform_summary}可查看各游戏的版本、文件格式与下载入口。"
+        )
         hero_description = "日版、美版等标签可用于区分发行版本，也可能指汉化所基于的版本。"
     covers = page.covers[:3]
 
@@ -213,8 +238,8 @@ def render_page(template, pages, index):
         description=escape(description),
         canonical=canonical,
         social_image=SITE + quote(page.covers[0]),
-        image_alt=escape(entries[0]["title"]),
-        collection_jsonld=collection_jsonld(title, description, canonical, entries),
+        image_alt=escape(f'{entries[0]["title"]}封面'),
+        collection_jsonld=collection_jsonld(title, description, canonical, entries, page.title),
         hero_title=escape(page.title),
         hero_meta=escape(hero_meta),
         hero_description=escape(hero_description),
